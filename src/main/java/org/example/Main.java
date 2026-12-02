@@ -1,4 +1,5 @@
 package org.example;
+
 import org.jfree.chart.ChartFactory;
 import org.jfree.chart.ChartPanel;
 import org.jfree.chart.JFreeChart;
@@ -13,9 +14,10 @@ import java.awt.*;
 
 public class Main extends JFrame {
 
-    // Исходные данные (Таблица 1 из методички)
     static final double[] X = {-0.1, -0.2, -0.3, -0.4, -0.5, -0.6, -0.7};
-    static final double[] Y = {21.0, 12.0, 8.0, 7.0, 10.0, 16.0, 13.0};
+
+    static final double[] DEFAULT_Y = {21.0, 12.0, 8.0, 7.0, 10.0, 16.0, 13.0};
+    static double[] Y = {21.0, 12.0, 8.0, 7.0, 10.0, 16.0, 13.0};
 
     JLabel coeffLabel;
     JTable table;
@@ -28,17 +30,14 @@ public class Main extends JFrame {
         setLocationRelativeTo(null);
         setLayout(new BorderLayout());
 
-        // Настройка шрифтов
         UIManager.put("Label.font", new Font("Arial", Font.PLAIN, 16));
         UIManager.put("Button.font", new Font("Arial", Font.BOLD, 16));
         UIManager.put("Table.font", new Font("Arial", Font.PLAIN, 14));
         UIManager.put("Table.rowHeight", 25);
 
-        // ВЕРХНЯЯ ПАНЕЛЬ
         JPanel topPanel = new JPanel(new BorderLayout());
         topPanel.setBorder(BorderFactory.createEmptyBorder(10, 15, 10, 15));
 
-        // Формулы
         String formulaHtml = "<html><body style='font-family: Arial; font-size: 15px;'>" +
                 "<h2 style='margin-top: 0;'>Метод наименьших квадратов (МНК)</h2>" +
                 "<p><b>Ищем зависимость:</b> G(x) = a<sub>0</sub> + a<sub>1</sub>x + a<sub>2</sub>x<sup>2</sup></p>" +
@@ -50,7 +49,6 @@ public class Main extends JFrame {
                 "</body></html>";
         topPanel.add(new JLabel(formulaHtml), BorderLayout.CENTER);
 
-        // Функционал кнопки "Аппроксимировать"
         JPanel controlPanel = new JPanel();
         controlPanel.setLayout(new BoxLayout(controlPanel, BoxLayout.Y_AXIS));
         controlPanel.setBorder(BorderFactory.createEmptyBorder(10, 20, 10, 20));
@@ -60,44 +58,51 @@ public class Main extends JFrame {
         calcBtn.setPreferredSize(new Dimension(200, 40));
         calcBtn.setMaximumSize(new Dimension(200, 40));
 
+        JButton resetBtn = new JButton("Сбросить Y");
+        resetBtn.setAlignmentX(Component.CENTER_ALIGNMENT);
+        resetBtn.setPreferredSize(new Dimension(200, 40));
+        resetBtn.setMaximumSize(new Dimension(200, 40));
+
         coeffLabel = new JLabel("Коэффициенты: не рассчитаны");
         coeffLabel.setFont(new Font("Arial", Font.BOLD, 16));
         coeffLabel.setForeground(new Color(0, 100, 0));
         coeffLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         controlPanel.add(calcBtn);
+        controlPanel.add(Box.createRigidArea(new Dimension(0, 5)));
+        controlPanel.add(resetBtn);
         controlPanel.add(Box.createRigidArea(new Dimension(0, 15)));
         controlPanel.add(coeffLabel);
 
         topPanel.add(controlPanel, BorderLayout.EAST);
         add(topPanel, BorderLayout.NORTH);
 
-        // ЦЕНТРАЛЬНАЯ ПАНЕЛЬ
         table = new JTable();
         JScrollPane tableScroll = new JScrollPane(table);
         tableScroll.setBorder(BorderFactory.createTitledBorder(
-                BorderFactory.createEtchedBorder(), "Таблица сумм", 0, 0, new Font("Arial", Font.BOLD, 14), Color.DARK_GRAY));
+                BorderFactory.createEtchedBorder(), "Таблица (столбец Y можно редактировать)", 0, 0, new Font("Arial", Font.BOLD, 14), Color.DARK_GRAY));
 
         chartPanel = new ChartPanel(null);
         chartPanel.setBorder(BorderFactory.createTitledBorder(
                 BorderFactory.createEtchedBorder(), "График", 0, 0, new Font("Arial", Font.BOLD, 14), Color.DARK_GRAY));
 
         JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, tableScroll, chartPanel);
-        splitPane.setResizeWeight(0.4); // 40% ширины для таблицы, 60% для графика
+        splitPane.setResizeWeight(0.4);
         splitPane.setDividerLocation(500);
         splitPane.setBorder(BorderFactory.createEmptyBorder(0, 10, 10, 10));
         add(splitPane, BorderLayout.CENTER);
 
-        // Слушатели и инициализация
         calcBtn.addActionListener(e -> calculateAndDraw());
 
-        // Инициализируем пустую таблицу и график только с исходными точками
+        resetBtn.addActionListener(e -> {
+            System.arraycopy(DEFAULT_Y, 0, Y, 0, Y.length);
+            coeffLabel.setText("Коэффициенты: не рассчитаны");
+            initTableAndChart();
+        });
+
         initTableAndChart();
     }
 
-    /**
-     * Первоначальная отрисовка (без расчетов)
-     */
     private void initTableAndChart() {
         int n = X.length;
         Object[][] tableData = new Object[n][3];
@@ -109,29 +114,44 @@ public class Main extends JFrame {
             tableData[i][2] = String.format("%.2f", Y[i]);
         }
 
-        table.setModel(new DefaultTableModel(tableData, colNames) {
+        DefaultTableModel model = new DefaultTableModel(tableData, colNames) {
             @Override
-            public boolean isCellEditable(int row, int column) { return false; }
+            public boolean isCellEditable(int row, int column) {
+                return column == 2;
+            }
+        };
+
+        model.addTableModelListener(e -> {
+            if (e.getType() == javax.swing.event.TableModelEvent.UPDATE) {
+                int row = e.getFirstRow();
+                int col = e.getColumn();
+                if (col == 2) {
+                    try {
+                        Object val = model.getValueAt(row, col);
+                        if (val != null) {
+                            Y[row] = Double.parseDouble(val.toString().replace(',', '.'));
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
         });
+
+        table.setModel(model);
         table.getColumnModel().getColumn(0).setPreferredWidth(30);
         table.getColumnModel().getColumn(1).setPreferredWidth(60);
         table.getColumnModel().getColumn(2).setPreferredWidth(60);
 
-        // График только с точками
         drawChart(null, null, null);
     }
 
-    /**
-     * Основной расчет МНК и отрисовка
-     */
     private void calculateAndDraw() {
         int n = X.length;
 
-        // 1. Вычисление сумм
         double sumX = 0, sumX2 = 0, sumX3 = 0, sumX4 = 0;
         double sumY = 0, sumXY = 0, sumX2Y = 0;
 
-        Object[][] tableData = new Object[n + 1][8]; // +1 для строки сумм
+        Object[][] tableData = new Object[n + 1][8];
         String[] colNames = {"i", "x_i", "y_i", "x_i^2", "x_i^3", "x_i^4", "x_i*y_i", "x_i^2*y_i"};
 
         for (int i = 0; i < n; i++) {
@@ -154,7 +174,6 @@ public class Main extends JFrame {
             tableData[i][7] = String.format("%.4f", x2 * y);
         }
 
-        // Строка сумм
         tableData[n][0] = "Σ";
         tableData[n][1] = String.format("%.2f", sumX);
         tableData[n][2] = String.format("%.2f", sumY);
@@ -170,7 +189,6 @@ public class Main extends JFrame {
         });
         table.getColumnModel().getColumn(0).setPreferredWidth(30);
 
-        // 2. Матрица системы A и вектор B
         double[][] A = {
                 {n, sumX, sumX2},
                 {sumX, sumX2, sumX3},
@@ -178,7 +196,6 @@ public class Main extends JFrame {
         };
         double[] B = {sumY, sumXY, sumX2Y};
 
-        // 3. Метод Крамера
         double delta = det3(A);
         if (Math.abs(delta) < 1e-9) {
             coeffLabel.setText("Ошибка: Система вырождена");
@@ -193,13 +210,9 @@ public class Main extends JFrame {
         coeffLabel.setText(String.format("<html>y = %.4f + (%.4f)·x + (%.4f)·x<sup>2</sup></html>", a0, a1, a2));
         coeffLabel.setForeground(new Color(0, 100, 0));
 
-        // Отрисовка графика
         drawChart(a0, a1, a2);
     }
 
-    /**
-     * Отрисовка графика. Если коэффициенты null — рисуем только точки.
-     */
     private void drawChart(Double a0, Double a1, Double a2) {
         XYSeries pointsSeries = new XYSeries("Исходные точки");
         for (int i = 0; i < X.length; i++) {
@@ -208,7 +221,6 @@ public class Main extends JFrame {
 
         XYSeriesCollection dataset = new XYSeriesCollection();
 
-        // Если коэффициенты есть, строим кривую
         if (a0 != null && a1 != null && a2 != null) {
             XYSeries curveSeries = new XYSeries("Аппроксимирующая парабола");
             double minX = X[0], maxX = X[0];
@@ -231,16 +243,13 @@ public class Main extends JFrame {
         XYLineAndShapeRenderer renderer = (XYLineAndShapeRenderer) chart.getXYPlot().getRenderer();
 
         if (a0 != null) {
-            // Кривая
             renderer.setSeriesLinesVisible(0, true);
             renderer.setSeriesShapesVisible(0, false);
             renderer.setSeriesPaint(0, Color.BLUE);
-            // Точки
             renderer.setSeriesLinesVisible(1, false);
             renderer.setSeriesShapesVisible(1, true);
             renderer.setSeriesPaint(1, Color.RED);
         } else {
-            // Только точки
             renderer.setSeriesLinesVisible(0, false);
             renderer.setSeriesShapesVisible(0, true);
             renderer.setSeriesPaint(0, Color.RED);
@@ -255,7 +264,6 @@ public class Main extends JFrame {
         chartPanel.setChart(chart);
     }
 
-    // Вспомогательные методы
     private double det3(double[][] m) {
         return m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
                 - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
